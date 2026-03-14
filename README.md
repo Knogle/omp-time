@@ -12,6 +12,8 @@
 
 This project exists to cover time operations that are awkward, repetitive, or not realistically maintainable in pure Pawn alone.
 
+License: MIT. See `LICENSE`.
+
 ## Features
 
 - `Timestamp:OTime_Now(bool:applyNtp = true)` for current Unix time
@@ -72,6 +74,18 @@ Minimal `config.json` example:
   "pawn": {
     "legacy_plugins": [],
     "main_scripts": ["gamemode_name"],
+    "side_scripts": []
+  }
+}
+```
+
+Minimal component loading example:
+
+```json
+{
+  "pawn": {
+    "legacy_plugins": [],
+    "main_scripts": ["my_gamemode"],
     "side_scripts": []
   }
 }
@@ -295,8 +309,10 @@ Example:
 ```pawn
 new host[64];
 
-OTime_NTPSetDefaultSources();
-OTime_NTPAddSource("ptbtime1.ptb.de");
+OTime_NTPClearSources();
+OTime_NTPAddSource("0.pool.ntp.org");
+OTime_NTPAddSource("1.pool.ntp.org");
+OTime_NTPAddSource("2.pool.ntp.org");
 
 for (new i = 0; i < OTime_NTPGetSourceCount(); i++)
 {
@@ -334,7 +350,10 @@ Example:
 ```pawn
 new src[64], iso[32];
 
-OTime_NTPSetDefaultSources();
+OTime_NTPClearSources();
+OTime_NTPAddSource("0.pool.ntp.org");
+OTime_NTPAddSource("1.pool.ntp.org");
+OTime_NTPAddSource("2.pool.ntp.org");
 
 if (OTime_NTPSync(1200))
 {
@@ -368,6 +387,57 @@ public OnGameModeInit()
 
     OTime_FormatISO8601(now, iso, sizeof iso, true);
     printf("[time] startup=%s", iso);
+    return 1;
+}
+```
+
+### Example 1b: Concrete Gamemode Startup With NTP Sync
+
+This is a practical `OnGameModeInit` flow for a real gamemode. It configures three well-known NTP pool servers, performs a sync during startup, logs diagnostics, and keeps using the corrected clock afterwards.
+
+```pawn
+#include <open.mp>
+#include <omp_time>
+
+main() {}
+
+public OnGameModeInit()
+{
+    new Timestamp:now;
+    new bootIso[32];
+    new ntpSource[64];
+
+    OTime_NTPClearSources();
+    OTime_NTPAddSource("0.pool.ntp.org");
+    OTime_NTPAddSource("1.pool.ntp.org");
+    OTime_NTPAddSource("2.pool.ntp.org");
+
+    if (OTime_NTPSync(1500))
+    {
+        OTime_NTPGetLastSource(ntpSource, sizeof ntpSource);
+
+        now = OTime_Now(true);
+        OTime_FormatISO8601(now, bootIso, sizeof bootIso, true);
+
+        printf("[time] synced via %s | now=%s | offset=%dms | rtt=%dms | stratum=%d",
+            ntpSource,
+            bootIso,
+            OTime_NTPGetLastOffsetMs(),
+            OTime_NTPGetLastRoundTripMs(),
+            OTime_NTPGetLastStratum());
+    }
+    else
+    {
+        now = OTime_Now(false);
+        OTime_FormatISO8601(now, bootIso, sizeof bootIso, true);
+
+        printf("[time] ntp sync failed | status=%d | fallback_now=%s",
+            _:OTime_NTPGetLastStatus(),
+            bootIso);
+    }
+
+    SetGameModeText("Example GM");
+    AddPlayerClass(0, 1958.3783, 1343.1572, 15.3746, 270.0, 0, 0, 0, 0, 0, 0);
     return 1;
 }
 ```
@@ -444,3 +514,7 @@ stock bool:TryParseBanExpiry(const input[], &Timestamp:expiry)
 This project adapts useful ideas from `Southclaws/pawn-chrono` under the MIT license.
 
 See `THIRD_PARTY_NOTICES.md` for attribution and license text.
+
+## License
+
+This project is licensed under the MIT License. See `LICENSE`.
